@@ -1,15 +1,16 @@
 # Unsloth on GTX 1080 Ti
 
-Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) fine-tuning on Pascal-generation GPUs (specifically the NVIDIA GeForce GTX 1080 Ti, compute capability `sm_61`). It pins CUDA, PyTorch, and Unsloth versions that still support Pascal instead of newer builds that require newer architectures.
+Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) fine-tuning and [Unsloth Studio](https://github.com/unslothai/unsloth) on Pascal-generation GPUs (specifically the NVIDIA GeForce GTX 1080 Ti, compute capability `sm_61`). It pins CUDA, PyTorch, and Unsloth versions that still support Pascal instead of newer builds that require newer architectures.
 
 ## What's included
 
 - **Base image:** `nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04`
-- **Python:** 3.10
-- **PyTorch:** 2.1.0 + torchvision 0.16.0 + torchaudio 2.1.0 (CUDA 11.8 wheels)
+- **Training stack:** Python 3.10, PyTorch 2.1.0 + torchvision 0.16.0 + torchaudio 2.1.0 (CUDA 11.8 wheels)
 - **Unsloth:** pinned to `2025.3.18` (`unsloth[colab-new]`)
 - **Supporting libraries:** `xformers 0.0.22.post7`, `transformers 4.44.2`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.33.0`, `bitsandbytes 0.43.1`
 - **Flash Attention:** `flash-attn 2.6.3` is attempted during build; if it cannot be built for Pascal it is skipped and the image build continues
+- **Unsloth Studio:** web UI on port `8000`, installed at image build time from pinned upstream commit `68673b61f0baba174620cf2a1a79f860f51da720` into an isolated `uv`-managed Python 3.12 venv under `/opt/unsloth-studio` with CUDA 11.8 PyTorch
+- **Process supervision:** `supervisord` runs Studio, a one-shot Studio password helper, and JupyterLab
 - **Jupyter Lab:** served on port `8888` with no token (for local development)
 
 ## Requirements
@@ -17,6 +18,7 @@ Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) f
 - An NVIDIA GPU with a driver supporting CUDA 11.8
 - [Docker](https://docs.docker.com/engine/install/)
 - NVIDIA Container Toolkit, with the `nvidia` runtime available to Docker
+- Network access during image build (GitHub, PyPI, and Node.js downloads for Studio)
 
 Verify the NVIDIA runtime is working:
 
@@ -42,17 +44,42 @@ docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
 
    This runs `work/test_gpu.py`, which prints the GPU name, VRAM, PyTorch/CUDA versions, and confirms Unsloth imports successfully.
 
-3. Start Jupyter Lab:
+3. Start the stack:
 
    ```bash
    ./run.sh
    ```
 
-   Then open <http://localhost:8888> in your browser. Stop it with:
+   Then open:
+
+   - Unsloth Studio: <http://localhost:8000>
+   - Jupyter Lab: <http://localhost:8888>
+
+   Stop it with:
 
    ```bash
    ./stop.sh
    ```
+
+### Studio login
+
+Studio creates the admin user `unsloth` on first start.
+
+- To set the initial password, provide `UNSLOTH_STUDIO_PASSWORD` before the first start:
+
+  ```bash
+  UNSLOTH_STUDIO_PASSWORD='choose-a-password' ./run.sh
+  ```
+
+  The password must be at least 8 characters and contain no whitespace.
+
+- If `UNSLOTH_STUDIO_PASSWORD` is not set, Studio generates a password and the one-shot password helper prints the credentials in the container logs:
+
+  ```bash
+  docker compose logs -f unsloth
+  ```
+
+- `UNSLOTH_STUDIO_PASSWORD` is only used for initial setup. After a password is stored, changing the environment variable does not override it.
 
 ## Project layout
 
@@ -62,8 +89,8 @@ docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
 ├── run.sh               # Start the stack with docker-compose
 ├── stop.sh              # Stop the stack with docker-compose
 ├── gpu_test.sh          # Run work/test_gpu.py in the container to verify GPU + Unsloth
-├── Dockerfile           # CUDA 11.8 + Python 3.10 + Pascal-compatible Unsloth stack
-├── docker-compose.yml   # GPU-enabled Jupyter Lab service
+├── Dockerfile           # CUDA 11.8 + Python 3.10 training stack + isolated Studio install
+├── docker-compose.yml   # GPU-enabled Studio + Jupyter Lab service
 ├── work/                # Mounted at /workspace (put notebooks and scripts here)
 │   └── test_gpu.py
 └── data/                # Mounted at /data (put datasets/models here)
@@ -76,10 +103,14 @@ docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
 | `./work` | `/workspace` | Notebooks, training scripts, checkpoints |
 | `./data` | `/data` | Datasets and downloaded models |
 
+- Unsloth Studio is exposed at `http://localhost:8000`.
 - Jupyter Lab is exposed at `http://localhost:8888`.
 - The container runs with `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=compute,utility`, so all host GPUs are visible.
+- Studio state (including auth and settings) lives under `/opt/unsloth-studio` inside the container. It is not mounted by default, so it persists across container restarts but is lost when the container is removed (`./stop.sh` runs `docker compose down`) or the image is rebuilt, unless you add a volume.
 
 ## Using Unsloth
+
+Use Unsloth Studio at <http://localhost:8000> for browser-based training and chat, or use Jupyter/scripts for the existing Python 3.10 training stack.
 
 Put your notebooks or scripts in `work/` and access them from Jupyter, or run a script directly:
 
@@ -90,6 +121,8 @@ docker run --gpus all -it --rm \
   unsloth-1080ti:latest \
   python /workspace/your_script.py
 ```
+
+Passing a command overrides the default Studio/Jupyter launcher.
 
 Minimal import check:
 
@@ -108,6 +141,9 @@ model, tokenizer = FastLanguageModel.from_pretrained(
 
 - **Pascal limitations:** The 1080 Ti does not support Flash Attention 2 or native bfloat16. Training will use fp16 and, if Flash Attention failed to build, Unsloth falls back to its standard attention. Use `dtype=torch.float16` when precision is specified explicitly.
 - **4-bit training:** `bitsandbytes 0.43.1` is included for QLoRA-style 4-bit loading on Pascal.
-- **Jupyter has no authentication:** The service binds to `0.0.0.0` port `8888` without a token. This is intended for local use; do not expose port 8888 to untrusted networks without adding a token or password.
+- **Studio isolation:** Studio uses its own Python 3.12 venv and newer CUDA 11.8 PyTorch/Unsloth stack, so it does not modify the Python 3.10 training environment. Studio's newer stack is less battle-tested on Pascal than the pinned training stack.
+- **Studio GGUF chat:** llama.cpp's CUDA prebuilt requires a CUDA 12 runtime/driver, so Studio GGUF chat may fall back to CPU on this CUDA 11.8 image. Training through the existing stack remains GPU-enabled.
+- **Studio password:** The generated password is printed by the one-shot password helper in the container logs. If you recreate the container without mounting `/opt/unsloth-studio`, Studio will bootstrap a new password.
+- **Jupyter has no authentication:** The service binds to `0.0.0.0` port `8888` without a token. This is intended for local use; do not expose ports `8000` or `8888` to untrusted networks without adding authentication.
 - **Different GPU:** If you are not on Pascal, you can update the base image and PyTorch/Unsloth pins in `Dockerfile` to newer CUDA builds and remove the version workarounds.
 - **Rebuilding after changes:** Changes to `Dockerfile` require re-running `./build.sh`; use `./stop.sh && ./run.sh` to restart with the new image.

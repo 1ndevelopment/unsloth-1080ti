@@ -14,6 +14,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
     python3.10 python3.10-dev python3-pip python3.10-venv \
     git wget curl build-essential cmake ninja-build \
+    ca-certificates libcurl4-openssl-dev supervisor bubblewrap \
     && ln -sf /usr/bin/python3.10 /usr/bin/python \
     && rm -rf /var/lib/apt/lists/*
 
@@ -39,9 +40,121 @@ RUN pip install "unsloth[colab-new] @ git+https://github.com/unslothai/unsloth.g
 # Verify GPU compatibility
 RUN python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
 
-WORKDIR /workspace
-EXPOSE 8888
+# Install Unsloth Studio (web UI) in an isolated Python 3.12 venv so the
+# Python 3.10 / PyTorch 2.1 training stack above stays untouched.
+ENV UNSLOTH_STUDIO_HOME=/opt/unsloth-studio \
+    UNSLOTH_STUDIO_PORT=8000 \
+    JUPYTER_PORT=8888
 
-# Default: start Jupyter (or change to your training script)
-CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root", "--NotebookApp.token=''"]
+RUN set -eux \
+    && mkdir -p "${UNSLOTH_STUDIO_HOME}" \
+    && git init -q "${UNSLOTH_STUDIO_HOME}/src" \
+    && cd "${UNSLOTH_STUDIO_HOME}/src" \
+    && git remote add origin https://github.com/unslothai/unsloth \
+    && git fetch -q --depth 1 origin 68673b61f0baba174620cf2a1a79f860f51da720 \
+    && git checkout -q FETCH_HEAD \
+    && UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME}" \
+        UNSLOTH_PYTHON=3.12 \
+        UNSLOTH_TORCH_INDEX_FAMILY=cu118 \
+        UNSLOTH_ZOO_REF=main \
+        UNSLOTH_SKIP_AUTOSTART=1 \
+        UNSLOTH_ALLOW_CPU=1 \
+        bash install.sh --local \
+    && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_run.sh" /usr/local/bin/unsloth-studio-run \
+    && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_password.sh" /usr/local/bin/unsloth-studio-password \
+    && chmod +x /usr/local/bin/unsloth-studio-run /usr/local/bin/unsloth-studio-password \
+    && rm -rf "${UNSLOTH_STUDIO_HOME}/src/.git" \
+              "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/node_modules" \
+              "${UNSLOTH_STUDIO_HOME}/cache/uv" \
+              /root/.cache \
+    && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -c "import sys, torch, studio; print('Studio venv Python', sys.version.split()[0], 'torch', torch.__version__); assert sys.version_info[:2] == (3, 12); assert torch.version.cuda == '11.8'; assert studio.__file__.startswith('${UNSLOTH_STUDIO_HOME}/src/')" \
+    && test -f "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/dist/index.html"
+
+RUN printf '%s\n' \
+    '[unix_http_server]' \
+    'file=/run/supervisor.sock' \
+    'chmod=0700' \
+    '' \
+    '[supervisorctl]' \
+    'serverurl=unix:///run/supervisor.sock' \
+    '' \
+    '[rpcinterface:supervisor]' \
+    'supervisor.rpcinterface_factory = supervisor.rpcinterface:make_main_rpcinterface' \
+    '' \
+    '[supervisord]' \
+    'nodaemon=true' \
+    'pidfile=/run/supervisord.pid' \
+    'logfile=/dev/null' \
+    'logfile_maxbytes=0' \
+    'loglevel=info' \
+    '' \
+    '[program:studio]' \
+    'command=/usr/local/bin/unsloth-studio-run' \
+    'directory=/workspace' \
+    'autostart=true' \
+    'autorestart=unexpected' \
+    'exitcodes=0' \
+    'startretries=3' \
+    'startsecs=5' \
+    'stopwaitsecs=150' \
+    'killasgroup=true' \
+    'environment=HOME="/root",USER="root"' \
+    'stdout_logfile=/dev/stdout' \
+    'stdout_logfile_maxbytes=0' \
+    'stderr_logfile=/dev/stderr' \
+    'stderr_logfile_maxbytes=0' \
+    '' \
+    '[program:studio-password]' \
+    'command=/usr/local/bin/unsloth-studio-password' \
+    'autostart=true' \
+    'autorestart=false' \
+    'startsecs=0' \
+    'exitcodes=0' \
+    'environment=HOME="/root",USER="root"' \
+    'stdout_logfile=/dev/stdout' \
+    'stdout_logfile_maxbytes=0' \
+    'stderr_logfile=/dev/stderr' \
+    'stderr_logfile_maxbytes=0' \
+    '' \
+    '[program:jupyter]' \
+    'command=jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token=' \
+    'directory=/workspace' \
+    'autostart=true' \
+    'autorestart=true' \
+    'startsecs=5' \
+    'environment=HOME="/root",USER="root"' \
+    'stdout_logfile=/dev/stdout' \
+    'stdout_logfile_maxbytes=0' \
+    'stderr_logfile=/dev/stderr' \
+    'stderr_logfile_maxbytes=0' \
+    > /etc/supervisor/supervisord.conf \
+    && printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    'set -euo pipefail' \
+    'export JUPYTER_PORT="${JUPYTER_PORT:-8888}"' \
+    'export UNSLOTH_STUDIO_PORT="${UNSLOTH_STUDIO_PORT:-8000}"' \
+    'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/opt/unsloth-studio}"' \
+    'export UNSLOTH_JUPYTER_NOTE="no password (token disabled)"' \
+    'INITIAL_FILE="${UNSLOTH_STUDIO_INITIAL_PASSWORD_FILE:-/run/unsloth/studio-initial-password}"' \
+    'rm -f "$INITIAL_FILE"' \
+    'if /usr/local/bin/unsloth-studio-run --stored; then' \
+    '    UNSLOTH_STUDIO_PASSWORD_STATE=stored' \
+    'elif [[ -n "${UNSLOTH_STUDIO_PASSWORD:-}" ]]; then' \
+    '    mkdir -p "$(dirname "$INITIAL_FILE")"' \
+    '    (umask 077 && printf "%s" "$UNSLOTH_STUDIO_PASSWORD" > "$INITIAL_FILE")' \
+    '    UNSLOTH_STUDIO_PASSWORD_STATE=initial' \
+    'else' \
+    '    UNSLOTH_STUDIO_PASSWORD_STATE=generated' \
+    'fi' \
+    'unset UNSLOTH_STUDIO_PASSWORD' \
+    'export UNSLOTH_STUDIO_PASSWORD_STATE' \
+    'exec supervisord -c /etc/supervisor/supervisord.conf' \
+    > /usr/local/bin/unsloth-studio-launch \
+    && chmod +x /usr/local/bin/unsloth-studio-launch
+
+WORKDIR /workspace
+EXPOSE 8000 8888
+
+# Start Unsloth Studio (:8000) and JupyterLab (:8888) under supervisord.
+CMD ["/usr/local/bin/unsloth-studio-launch"]
 
