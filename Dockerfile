@@ -6,8 +6,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH="/usr/local/cuda/bin:${PATH}" \
     LD_LIBRARY_PATH="/usr/local/cuda/lib64:${LD_LIBRARY_PATH}"
 
-# Install Python 3.10 and build tools
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install Python 3.10 and build tools.
+# apt mirrors sometimes serve a half-synced index (hash mismatch, exit 100); retry the update.
+RUN apt-get update \
+    || (sleep 5 && apt-get update) \
+    || (sleep 30 && apt-get update) \
+    && apt-get install -y --no-install-recommends \
     python3.10 python3.10-dev python3-pip python3.10-venv \
     git wget curl build-essential cmake ninja-build \
     && ln -sf /usr/bin/python3.10 /usr/bin/python \
