@@ -85,6 +85,33 @@ RUN set -eux \
     && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -c "import sys, torch, studio; print('Studio venv Python', sys.version.split()[0], 'torch', torch.__version__); assert sys.version_info[:2] == (3, 12); assert torch.version.cuda == '11.8'; assert studio.__file__.startswith('${UNSLOTH_STUDIO_HOME}/src/')" \
     && test -f "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/dist/index.html"
 
+# Studio's installer source-builds llama.cpp for the CPU because this image's nvcc
+# is 11.8, below its 12.4 floor. Add the pinned upstream CUDA 12 "legacy" prebuilt
+# (sm_50/52/60/61) beside the CPU build instead. The build-cuda sibling is picked
+# automatically by Studio's GPU-capable binary discovery.
+RUN set -eux \
+    && site="${UNSLOTH_STUDIO_HOME}/unsloth_studio/lib/python3.12/site-packages" \
+    && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -m pip install --no-cache-dir --no-deps \
+        nvidia-cuda-runtime-cu12==12.8.90 \
+        nvidia-cublas-cu12==12.8.5.5 \
+    && tmp="$(mktemp -d)" \
+    && curl -fsSL --retry 3 \
+        https://github.com/unslothai/llama.cpp/releases/download/b13171-mix-b01aa90/app-b13171-mix-b01aa90-linux-x64-cuda12-legacy.tar.gz \
+        -o "$tmp/llama-cuda12.tar.gz" \
+    && echo "3f88976737888c92fa51c8380b3f70753301fb5b2f2d92978f619b3035aeca01  $tmp/llama-cuda12.tar.gz" \
+        | sha256sum -c - \
+    && mkdir -p "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin" \
+    && tar -xzf "$tmp/llama-cuda12.tar.gz" -C "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin" \
+    && rm -rf "$tmp" \
+    && test -x "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/llama-server" \
+    && test -e "${site}/nvidia/cuda_runtime/lib/libcudart.so.12" \
+    && test -e "${site}/nvidia/cublas/lib/libcublas.so.12" \
+    && test -e "${site}/nvidia/cublas/lib/libcublasLt.so.12" \
+    && LD_LIBRARY_PATH="${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin:${site}/nvidia/cuda_runtime/lib:${site}/nvidia/cublas/lib" \
+        ldd "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libggml-cuda.so" > /tmp/ggml-cuda.ldd \
+    && awk '/not found/ && $1 != "libcuda.so.1" { print; bad = 1 } END { exit bad }' /tmp/ggml-cuda.ldd \
+    && rm -f /tmp/ggml-cuda.ldd
+
 RUN printf '%s\n' \
     '[unix_http_server]' \
     'file=/run/supervisor.sock' \

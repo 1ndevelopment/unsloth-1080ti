@@ -10,6 +10,7 @@ Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) f
 - **Supporting libraries:** `xformers 0.0.27.post2`, `transformers 4.47.1`, `unsloth_zoo 2025.3.17`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.34.1`, `bitsandbytes 0.43.3`, `rich`, `numpy<2`
 - **Flash Attention:** `flash-attn 2.6.3` is attempted during build; if it cannot be built for Pascal it is skipped and the image build continues
 - **Unsloth Studio:** web UI on port `8000`, installed at image build time from pinned upstream commit `68673b61f0baba174620cf2a1a79f860f51da720` into an isolated `uv`-managed Python 3.12 venv under `/opt/unsloth-studio` with CUDA 11.8 PyTorch
+- **Studio GGUF inference:** pinned `unslothai/llama.cpp` CUDA 12 legacy prebuilt (`b13171-mix-b01aa90`, `sm_50/52/60/61`) installed into `/opt/unsloth-studio/llama.cpp/build-cuda/bin`, with CUDA 12 runtime wheels in Studio's venv so `llama-server` uses the GTX 1080 Ti
 - **Process supervision:** `supervisord` runs Studio, a one-shot Studio password helper, and JupyterLab
 - **Jupyter Lab:** served on port `8888` with no token (for local development)
 
@@ -145,7 +146,7 @@ model, tokenizer = FastLanguageModel.from_pretrained(
 - **Pascal limitations:** The 1080 Ti does not support Flash Attention 2 or native bfloat16. Training will use fp16 and, if Flash Attention failed to build, Unsloth falls back to its standard attention. Use `dtype=torch.float16` when precision is specified explicitly.
 - **4-bit training:** `bitsandbytes 0.43.3` is included for QLoRA-style 4-bit loading on Pascal.
 - **Studio isolation:** Studio uses its own Python 3.12 venv and newer CUDA 11.8 PyTorch/Unsloth stack, so it does not modify the Python 3.10 training environment. Studio's newer stack is less battle-tested on Pascal than the pinned training stack.
-- **Studio GGUF chat:** llama.cpp's CUDA prebuilt requires a CUDA 12 runtime/driver, so Studio GGUF chat may fall back to CPU on this CUDA 11.8 image. Training through the existing stack remains GPU-enabled.
+- **Studio GGUF chat:** uses the bundled CUDA 12 legacy prebuilt and should list `CUDA0: NVIDIA GeForce GTX 1080 Ti` in `docker compose exec unsloth /opt/unsloth-studio/llama.cpp/build-cuda/bin/llama-server --list-devices`. Training through the existing stack remains GPU-enabled.
 - **Studio password:** The generated password is printed by the one-shot password helper in the container logs. If you recreate the container without mounting `/opt/unsloth-studio`, Studio will bootstrap a new password.
 - **Jupyter has no authentication:** The service binds to `0.0.0.0` port `8888` without a token. This is intended for local use; do not expose ports `8000` or `8888` to untrusted networks without adding authentication.
 - **Different GPU:** If you are not on Pascal, you can update the base image and PyTorch/Unsloth pins in `Dockerfile` to newer CUDA builds and remove the version workarounds.
