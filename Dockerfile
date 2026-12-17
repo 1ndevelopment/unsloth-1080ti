@@ -21,24 +21,33 @@ RUN apt-get update \
 # Upgrade pip
 RUN python -m pip install --upgrade pip setuptools wheel
 
-# Install PyTorch with CUDA 11.8 (last good version for Pascal)
-RUN pip install torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 \
+# Install PyTorch with CUDA 11.8 (unsloth 2025.3.18 requires torch>=2.4.0; the
+# cu118 build still covers sm_61). xformers must come from the cu118 index too:
+# PyPI wheels are built for CUDA 12.
+RUN pip install torch==2.4.0 torchvision==0.19.0 torchaudio==2.4.0 \
+    "xformers==0.0.27.post2" \
     --index-url https://download.pytorch.org/whl/cu118
 
 # Install Unsloth and dependencies (compatible with 1080 Ti)
-# Pin to a stable version from early 2025 that still supports sm_61
-RUN pip install "unsloth[colab-new] @ git+https://github.com/unslothai/unsloth.git@2025.3.18" \
-    "xformers==0.0.22.post7" \
+# Pin to a stable version from early 2025 that still supports sm_61.
+# numpy must stay <2: torch 2.4.0 was compiled against the NumPy 1.x ABI.
+RUN pip install "numpy<2" \
+    "unsloth[colab-new]==2025.3.18" \
     "trl==0.9.6" \
     "peft==0.11.1" \
-    "transformers==4.44.2" \
+    "transformers==4.46.3" \
     "datasets==2.21.0" \
-    "accelerate==0.33.0" \
-    "bitsandbytes==0.43.1" \
-    "flash-attn==2.6.3" 2>/dev/null || echo "Flash Attention skipped (not supported on Pascal)"
+    "accelerate==0.34.1" \
+    "bitsandbytes==0.43.3"
+
+# flash-attn is optional: it is not supported on Pascal (sm_61) and its build
+# must not abort the core install above.
+RUN pip install psutil \
+    && pip install flash-attn==2.6.3 --no-build-isolation \
+    || echo "Flash Attention skipped (not supported on Pascal)"
 
 # Verify GPU compatibility
-RUN python -c "import torch; print(f'PyTorch: {torch.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
+RUN python -c "import numpy, torch, unsloth; assert int(numpy.__version__.split('.')[0]) < 2, numpy.__version__; print(f'PyTorch: {torch.__version__}'); print(f'NumPy: {numpy.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
 
 # Install Unsloth Studio (web UI) in an isolated Python 3.12 venv so the
 # Python 3.10 / PyTorch 2.1 training stack above stays untouched.
