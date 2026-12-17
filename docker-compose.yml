@@ -7,6 +7,9 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       - UNSLOTH_STUDIO_PASSWORD=${UNSLOTH_STUDIO_PASSWORD:-}
+      # GTX 1080 Ti (sm_61): Triton 3.3.1 cannot compile the bundled fla gated-delta kernels
+      # (LLVM "Unsupported rounding mode" -> PassManager::run failed), so use the torch path.
+      - UNSLOTH_DISABLE_VENDORED_FLA=1
     ports:
       - "8000:8000"
       - "8888:8888"

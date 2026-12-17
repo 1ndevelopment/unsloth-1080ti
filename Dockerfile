@@ -14,7 +14,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
     python3.10 python3.10-dev python3-pip python3.10-venv \
     git wget curl build-essential cmake ninja-build \
-    ca-certificates libcurl4-openssl-dev supervisor bubblewrap \
+    ca-certificates libcurl4-openssl-dev supervisor bubblewrap ffmpeg \
     && ln -sf /usr/bin/python3.10 /usr/bin/python \
     && rm -rf /var/lib/apt/lists/*
 
@@ -42,7 +42,8 @@ RUN pip install "numpy<2" \
     "datasets==2.21.0" \
     "accelerate==0.34.1" \
     "bitsandbytes==0.43.3" \
-    "rich"
+    "rich" \
+    "vllm"
 
 # flash-attn is optional: it is not supported on Pascal (sm_61) and its build
 # must not abort the core install above.
@@ -59,6 +60,7 @@ RUN python -c "import importlib.metadata, importlib.util, numpy, torch; assert i
 ENV UNSLOTH_STUDIO_HOME=/opt/unsloth-studio \
     UNSLOTH_STUDIO_PORT=8000 \
     JUPYTER_PORT=8888 \
+    UNSLOTH_DISABLE_VENDORED_FLA=1 \
     UNSLOTH_STUDIO_MODELS_DIRS=/workspace
 
 RUN set -eux \
