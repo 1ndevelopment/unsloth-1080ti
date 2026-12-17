@@ -54,7 +54,8 @@ RUN python -c "import importlib.metadata, importlib.util, numpy, torch; assert i
 # Python 3.10 / PyTorch 2.4 training stack above stays untouched.
 ENV UNSLOTH_STUDIO_HOME=/opt/unsloth-studio \
     UNSLOTH_STUDIO_PORT=8000 \
-    JUPYTER_PORT=8888
+    JUPYTER_PORT=8888 \
+    UNSLOTH_STUDIO_MODELS_DIRS=/workspace
 
 RUN set -eux \
     && mkdir -p "${UNSLOTH_STUDIO_HOME}" \

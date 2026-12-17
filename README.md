@@ -5,9 +5,9 @@ Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) f
 ## What's included
 
 - **Base image:** `nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04`
-- **Training stack:** Python 3.10, PyTorch 2.1.0 + torchvision 0.16.0 + torchaudio 2.1.0 (CUDA 11.8 wheels)
+- **Training stack:** Python 3.10, PyTorch 2.4.0 + torchvision 0.19.0 + torchaudio 2.4.0 (CUDA 11.8 wheels)
 - **Unsloth:** pinned to `2025.3.18` (`unsloth[colab-new]`)
-- **Supporting libraries:** `xformers 0.0.22.post7`, `transformers 4.44.2`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.33.0`, `bitsandbytes 0.43.1`
+- **Supporting libraries:** `xformers 0.0.27.post2`, `transformers 4.46.3`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.34.1`, `bitsandbytes 0.43.3`, `numpy<2`
 - **Flash Attention:** `flash-attn 2.6.3` is attempted during build; if it cannot be built for Pascal it is skipped and the image build continues
 - **Unsloth Studio:** web UI on port `8000`, installed at image build time from pinned upstream commit `68673b61f0baba174620cf2a1a79f860f51da720` into an isolated `uv`-managed Python 3.12 venv under `/opt/unsloth-studio` with CUDA 11.8 PyTorch
 - **Process supervision:** `supervisord` runs Studio, a one-shot Studio password helper, and JupyterLab
@@ -104,6 +104,8 @@ Studio creates the admin user `unsloth` on first start.
 | `./data` | `/data` | Datasets and downloaded models |
 | `./data` | `/workspace/data` | Same data exposed inside Studio's `/workspace` file browser |
 
+Studio is started with `UNSLOTH_STUDIO_MODELS_DIRS=/workspace`, which registers `/workspace` as a custom model folder automatically. GGUF files in `work/` and in its `data/` subfolder (`/workspace/data`) therefore show up in Studio's model picker without adding a folder manually.
+
 - Unsloth Studio is exposed at `http://localhost:8000`.
 - Jupyter Lab is exposed at `http://localhost:8888`.
 - The container runs with `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=compute,utility`, so all host GPUs are visible.
@@ -141,7 +143,7 @@ model, tokenizer = FastLanguageModel.from_pretrained(
 ## Notes and troubleshooting
 
 - **Pascal limitations:** The 1080 Ti does not support Flash Attention 2 or native bfloat16. Training will use fp16 and, if Flash Attention failed to build, Unsloth falls back to its standard attention. Use `dtype=torch.float16` when precision is specified explicitly.
-- **4-bit training:** `bitsandbytes 0.43.1` is included for QLoRA-style 4-bit loading on Pascal.
+- **4-bit training:** `bitsandbytes 0.43.3` is included for QLoRA-style 4-bit loading on Pascal.
 - **Studio isolation:** Studio uses its own Python 3.12 venv and newer CUDA 11.8 PyTorch/Unsloth stack, so it does not modify the Python 3.10 training environment. Studio's newer stack is less battle-tested on Pascal than the pinned training stack.
 - **Studio GGUF chat:** llama.cpp's CUDA prebuilt requires a CUDA 12 runtime/driver, so Studio GGUF chat may fall back to CPU on this CUDA 11.8 image. Training through the existing stack remains GPU-enabled.
 - **Studio password:** The generated password is printed by the one-shot password helper in the container logs. If you recreate the container without mounting `/opt/unsloth-studio`, Studio will bootstrap a new password.
