@@ -46,11 +46,12 @@ RUN pip install psutil \
     && pip install flash-attn==2.6.3 --no-build-isolation \
     || echo "Flash Attention skipped (not supported on Pascal)"
 
-# Verify GPU compatibility (allow CPU-only build hosts; not persisted at runtime)
-RUN UNSLOTH_ALLOW_CPU=1 python -c "import numpy, torch, unsloth; assert int(numpy.__version__.split('.')[0]) < 2, numpy.__version__; print(f'PyTorch: {torch.__version__}'); print(f'NumPy: {numpy.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
+# Verify install (unsloth itself refuses to import without a GPU, so check its
+# module spec/metadata here; the real import is exercised by gpu_test.py)
+RUN python -c "import importlib.metadata, importlib.util, numpy, torch; assert int(numpy.__version__.split('.')[0]) < 2, numpy.__version__; assert importlib.util.find_spec('unsloth') is not None; print(f'PyTorch: {torch.__version__}'); print(f'NumPy: {numpy.__version__}'); print(f'Unsloth: {importlib.metadata.version(\"unsloth\")}'); print(f'CUDA available: {torch.cuda.is_available()}'); print(f'GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else \"None\"}')"
 
 # Install Unsloth Studio (web UI) in an isolated Python 3.12 venv so the
-# Python 3.10 / PyTorch 2.1 training stack above stays untouched.
+# Python 3.10 / PyTorch 2.4 training stack above stays untouched.
 ENV UNSLOTH_STUDIO_HOME=/opt/unsloth-studio \
     UNSLOTH_STUDIO_PORT=8000 \
     JUPYTER_PORT=8888
