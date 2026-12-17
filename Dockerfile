@@ -88,7 +88,9 @@ RUN set -eux \
 # Studio's installer source-builds llama.cpp for the CPU because this image's nvcc
 # is 11.8, below its 12.4 floor. Add the pinned upstream CUDA 12 "legacy" prebuilt
 # (sm_50/52/60/61) beside the CPU build instead. The build-cuda sibling is picked
-# automatically by Studio's GPU-capable binary discovery.
+# automatically by Studio's GPU-capable binary discovery. Symlink the CUDA 12
+# runtime beside libggml-cuda.so ($ORIGIN runpath) so llama-server also runs
+# standalone without Studio's loader environment.
 RUN set -eux \
     && site="${UNSLOTH_STUDIO_HOME}/unsloth_studio/lib/python3.12/site-packages" \
     && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -m pip install --no-cache-dir --no-deps \
@@ -107,8 +109,13 @@ RUN set -eux \
     && test -e "${site}/nvidia/cuda_runtime/lib/libcudart.so.12" \
     && test -e "${site}/nvidia/cublas/lib/libcublas.so.12" \
     && test -e "${site}/nvidia/cublas/lib/libcublasLt.so.12" \
-    && LD_LIBRARY_PATH="${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin:${site}/nvidia/cuda_runtime/lib:${site}/nvidia/cublas/lib" \
-        ldd "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libggml-cuda.so" > /tmp/ggml-cuda.ldd \
+    && ln -sfn "${site}/nvidia/cuda_runtime/lib/libcudart.so.12" \
+        "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libcudart.so.12" \
+    && ln -sfn "${site}/nvidia/cublas/lib/libcublas.so.12" \
+        "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libcublas.so.12" \
+    && ln -sfn "${site}/nvidia/cublas/lib/libcublasLt.so.12" \
+        "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libcublasLt.so.12" \
+    && ldd "${UNSLOTH_STUDIO_HOME}/llama.cpp/build-cuda/bin/libggml-cuda.so" > /tmp/ggml-cuda.ldd \
     && awk '/not found/ && $1 != "libcuda.so.1" { print; bad = 1 } END { exit bad }' /tmp/ggml-cuda.ldd \
     && rm -f /tmp/ggml-cuda.ldd
 
