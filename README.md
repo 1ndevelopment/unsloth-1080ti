@@ -102,6 +102,7 @@ Studio creates the admin user `unsloth` on first start.
 | --- | --- | --- |
 | `./work` | `/workspace` | Notebooks, training scripts, checkpoints |
 | `./data` | `/data` | Datasets and downloaded models |
+| `./data` | `/workspace/data` | Same data exposed inside Studio's `/workspace` file browser |
 
 - Unsloth Studio is exposed at `http://localhost:8000`.
 - Jupyter Lab is exposed at `http://localhost:8888`.

@@ -13,6 +13,8 @@ services:
     volumes:
       - ./work:/workspace
       - ./data:/data
+      # Also under /workspace so Studio's file browser (rooted at /workspace) sees it.
+      - ./data:/workspace/data
     stdin_open: true
     tty: true
     command: /usr/local/bin/unsloth-studio-launch
