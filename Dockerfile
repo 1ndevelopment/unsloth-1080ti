@@ -31,11 +31,14 @@ RUN pip install torch==2.4.0 torchvision==0.19.0 torchaudio==2.4.0 \
 # Install Unsloth and dependencies (compatible with 1080 Ti)
 # Pin to a stable version from early 2025 that still supports sm_61.
 # numpy must stay <2: torch 2.4.0 was compiled against the NumPy 1.x ABI.
+# transformers 4.47.1: unsloth 2025.3.18 imports CompileConfig (absent in 4.46.3).
+# unsloth_zoo pinned so a future release does not drag in newer transformers.
 RUN pip install "numpy<2" \
     "unsloth[colab-new]==2025.3.18" \
+    "unsloth_zoo==2025.3.17" \
     "trl==0.9.6" \
     "peft==0.11.1" \
-    "transformers==4.46.3" \
+    "transformers==4.47.1" \
     "datasets==2.21.0" \
     "accelerate==0.34.1" \
     "bitsandbytes==0.43.3" \
