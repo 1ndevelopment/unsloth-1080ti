@@ -38,7 +38,8 @@ RUN pip install "numpy<2" \
     "transformers==4.46.3" \
     "datasets==2.21.0" \
     "accelerate==0.34.1" \
-    "bitsandbytes==0.43.3"
+    "bitsandbytes==0.43.3" \
+    "rich"
 
 # flash-attn is optional: it is not supported on Pascal (sm_61) and its build
 # must not abort the core install above.

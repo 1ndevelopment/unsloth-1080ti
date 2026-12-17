@@ -7,7 +7,7 @@ Docker environment for running [Unsloth](https://github.com/unslothai/unsloth) f
 - **Base image:** `nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04`
 - **Training stack:** Python 3.10, PyTorch 2.4.0 + torchvision 0.19.0 + torchaudio 2.4.0 (CUDA 11.8 wheels)
 - **Unsloth:** pinned to `2025.3.18` (`unsloth[colab-new]`)
-- **Supporting libraries:** `xformers 0.0.27.post2`, `transformers 4.46.3`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.34.1`, `bitsandbytes 0.43.3`, `numpy<2`
+- **Supporting libraries:** `xformers 0.0.27.post2`, `transformers 4.46.3`, `trl 0.9.6`, `peft 0.11.1`, `datasets 2.21.0`, `accelerate 0.34.1`, `bitsandbytes 0.43.3`, `rich`, `numpy<2`
 - **Flash Attention:** `flash-attn 2.6.3` is attempted during build; if it cannot be built for Pascal it is skipped and the image build continues
 - **Unsloth Studio:** web UI on port `8000`, installed at image build time from pinned upstream commit `68673b61f0baba174620cf2a1a79f860f51da720` into an isolated `uv`-managed Python 3.12 venv under `/opt/unsloth-studio` with CUDA 11.8 PyTorch
 - **Process supervision:** `supervisord` runs Studio, a one-shot Studio password helper, and JupyterLab
