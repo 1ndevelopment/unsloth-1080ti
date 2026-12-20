@@ -80,6 +80,7 @@ RUN set -eux \
     && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_run.sh" /usr/local/bin/unsloth-studio-run \
     && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_password.sh" /usr/local/bin/unsloth-studio-password \
     && chmod +x /usr/local/bin/unsloth-studio-run /usr/local/bin/unsloth-studio-password \
+    && sed -i 's|exec "${STUDIO_HOME}/bin/unsloth" studio|exec /opt/unsloth-studio/bin/unsloth studio|' /usr/local/bin/unsloth-studio-run \
     && rm -rf "${UNSLOTH_STUDIO_HOME}/src/.git" \
               "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/node_modules" \
               "${UNSLOTH_STUDIO_HOME}/cache/uv" \
@@ -184,7 +185,9 @@ RUN printf '%s\n' \
     'set -euo pipefail' \
     'export JUPYTER_PORT="${JUPYTER_PORT:-8888}"' \
     'export UNSLOTH_STUDIO_PORT="${UNSLOTH_STUDIO_PORT:-8000}"' \
-    'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/opt/unsloth-studio}"' \
+    'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/var/lib/unsloth-studio}"' \
+    'mkdir -p "$UNSLOTH_STUDIO_HOME"' \
+    'if [[ ! -e "$UNSLOTH_STUDIO_HOME/llama.cpp" ]]; then ln -s /opt/unsloth-studio/llama.cpp "$UNSLOTH_STUDIO_HOME/llama.cpp"; fi' \
     'export UNSLOTH_JUPYTER_NOTE="no password (token disabled)"' \
     'INITIAL_FILE="${UNSLOTH_STUDIO_INITIAL_PASSWORD_FILE:-/run/unsloth/studio-initial-password}"' \
     'rm -f "$INITIAL_FILE"' \

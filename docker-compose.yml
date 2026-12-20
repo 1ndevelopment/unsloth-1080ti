@@ -6,6 +6,7 @@ services:
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - UNSLOTH_STUDIO_HOME=/var/lib/unsloth-studio
       - UNSLOTH_STUDIO_PASSWORD=${UNSLOTH_STUDIO_PASSWORD:-}
       # GTX 1080 Ti (sm_61): Triton 3.3.1 cannot compile the bundled fla gated-delta kernels
       # (LLVM "Unsupported rounding mode" -> PassManager::run failed), so use the torch path.
@@ -18,7 +19,11 @@ services:
       - ./data:/data
       # Also under /workspace so Studio's file browser (rooted at /workspace) sees it.
       - ./data:/workspace/data
+      - unsloth-instance:/var/lib/unsloth-studio
     stdin_open: true
     tty: true
     command: /usr/local/bin/unsloth-studio-launch
+
+volumes:
+  unsloth-instance:
 

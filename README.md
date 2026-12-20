@@ -104,13 +104,14 @@ Studio creates the admin user `unsloth` on first start.
 | `./work` | `/workspace` | Notebooks, training scripts, checkpoints |
 | `./data` | `/data` | Datasets and downloaded models |
 | `./data` | `/workspace/data` | Same data exposed inside Studio's `/workspace` file browser |
+| Docker volume `unsloth-instance` | `/var/lib/unsloth-studio` | Studio settings, login, and runtime state |
 
 Studio is started with `UNSLOTH_STUDIO_MODELS_DIRS=/workspace`, which registers `/workspace` as a custom model folder automatically. GGUF files in `work/` and in its `data/` subfolder (`/workspace/data`) therefore show up in Studio's model picker without adding a folder manually.
 
 - Unsloth Studio is exposed at `http://localhost:8000`.
 - Jupyter Lab is exposed at `http://localhost:8888`.
 - The container runs with `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=compute,utility`, so all host GPUs are visible.
-- Studio state (including auth and settings) lives under `/opt/unsloth-studio` inside the container. It is not mounted by default, so it persists across container restarts but is lost when the container is removed (`./stop.sh` runs `docker compose down`) or the image is rebuilt, unless you add a volume.
+- Studio state (including auth and settings) lives in the `studio-state` Docker volume, separate from the image-installed app. It persists across container recreation, `./stop.sh`, and image rebuilds. If upgrading an existing setup, back up the old container's `/opt/unsloth-studio` state before its first recreation; Docker cannot copy data out of the removed container automatically. To deliberately erase persisted state, run `docker compose down --volumes` (this permanently deletes saved Studio state).
 
 ## Using Unsloth
 
