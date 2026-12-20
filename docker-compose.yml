@@ -1,5 +1,6 @@
 services:
   unsloth:
+    container_name: unsloth
     build: .
     image: unsloth-1080ti:latest
     runtime: nvidia
