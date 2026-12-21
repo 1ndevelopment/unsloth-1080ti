@@ -88,6 +88,10 @@ RUN set -eux \
     && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -c "import sys, torch, studio; print('Studio venv Python', sys.version.split()[0], 'torch', torch.__version__); assert sys.version_info[:2] == (3, 12); assert torch.version.cuda == '11.8'; assert studio.__file__.startswith('${UNSLOTH_STUDIO_HOME}/src/')" \
     && test -f "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/dist/index.html"
 
+# Install JupyterLab into the Studio venv so supervisord can find the `jupyter`
+# command (it is not installed by the Studio installer).
+RUN /opt/unsloth-studio/unsloth_studio/bin/python -m pip install --no-cache-dir jupyter jupyterlab
+
 # Studio's installer source-builds llama.cpp for the CPU because this image's nvcc
 # is 11.8, below its 12.4 floor. Add the pinned upstream CUDA 12 "legacy" prebuilt
 # (sm_50/52/60/61) beside the CPU build instead. The build-cuda sibling is picked
@@ -185,7 +189,8 @@ RUN printf '%s\n' \
     'set -euo pipefail' \
     'export JUPYTER_PORT="${JUPYTER_PORT:-8888}"' \
     'export UNSLOTH_STUDIO_PORT="${UNSLOTH_STUDIO_PORT:-8000}"' \
-    'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/var/lib/unsloth-studio}"' \
+    'export PATH="/opt/unsloth-studio/unsloth_studio/bin:${PATH}"' \
+    'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/opt/unsloth-studio}"' \
     'mkdir -p "$UNSLOTH_STUDIO_HOME"' \
     'if [[ ! -e "$UNSLOTH_STUDIO_HOME/llama.cpp" ]]; then ln -s /opt/unsloth-studio/llama.cpp "$UNSLOTH_STUDIO_HOME/llama.cpp"; fi' \
     'export UNSLOTH_JUPYTER_NOTE="no password (token disabled)"' \
