@@ -12,6 +12,15 @@ services:
       # GTX 1080 Ti (sm_61): Triton 3.3.1 cannot compile the bundled fla gated-delta kernels
       # (LLVM "Unsupported rounding mode" -> PassManager::run failed), so use the torch path.
       - UNSLOTH_DISABLE_VENDORED_FLA=1
+      # Proxy — set in .env or export in shell before `docker compose up`
+      - HTTP_PROXY=${HTTP_PROXY:-${http_proxy:-}}
+      - http_proxy=${HTTP_PROXY:-${http_proxy:-}}
+      - HTTPS_PROXY=${HTTPS_PROXY:-${https_proxy:-}}
+      - https_proxy=${HTTPS_PROXY:-${https_proxy:-}}
+      - ALL_PROXY=${ALL_PROXY:-${all_proxy:-}}
+      - all_proxy=${ALL_PROXY:-${all_proxy:-}}
+      - NO_PROXY=${NO_PROXY:-localhost,127.0.0.1,::1,unsloth,host.docker.internal,.local,.internal}
+      - no_proxy=${NO_PROXY:-localhost,127.0.0.1,::1,unsloth,host.docker.internal,.local,.internal}
     ports:
       - "8000:8000"
       - "8888:8888"
