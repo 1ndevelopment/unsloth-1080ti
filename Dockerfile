@@ -58,11 +58,16 @@ RUN python -c "import importlib.metadata, importlib.util, numpy, torch; assert i
 # Install Unsloth Studio (web UI) in an isolated Python 3.12 venv so the
 # Python 3.10 / PyTorch 2.4 training stack above stays untouched.
 ENV UNSLOTH_STUDIO_HOME=/opt/unsloth-studio \
+    UNSLOTH_STUDIO_APP=/opt/unsloth-studio-app \
     UNSLOTH_STUDIO_PORT=8000 \
     JUPYTER_PORT=8888 \
     UNSLOTH_DISABLE_VENDORED_FLA=1 \
     UNSLOTH_STUDIO_MODELS_DIRS=/workspace
 
+# Split code from data in the same layer: the app dir is replaced with every image
+# build, while the home holds Studio's mutable state (studio.db, auth, chats, uploads,
+# caches) and is mounted as a volume. studio_home.sh links each app entry into the home
+# at every container start, so the volume never freezes the code at an old image version.
 RUN set -eux \
     && mkdir -p "${UNSLOTH_STUDIO_HOME}" \
     && git init -q "${UNSLOTH_STUDIO_HOME}/src" \
@@ -79,14 +84,18 @@ RUN set -eux \
         bash install.sh --local \
     && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_run.sh" /usr/local/bin/unsloth-studio-run \
     && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_password.sh" /usr/local/bin/unsloth-studio-password \
-    && chmod +x /usr/local/bin/unsloth-studio-run /usr/local/bin/unsloth-studio-password \
+    && cp "${UNSLOTH_STUDIO_HOME}/src/docker/studio_home.sh" /usr/local/bin/unsloth-studio-home \
+    && chmod +x /usr/local/bin/unsloth-studio-run /usr/local/bin/unsloth-studio-password /usr/local/bin/unsloth-studio-home \
     && sed -i 's|exec "${STUDIO_HOME}/bin/unsloth" studio|exec /opt/unsloth-studio/bin/unsloth studio|' /usr/local/bin/unsloth-studio-run \
     && rm -rf "${UNSLOTH_STUDIO_HOME}/src/.git" \
               "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/node_modules" \
               "${UNSLOTH_STUDIO_HOME}/cache/uv" \
               /root/.cache \
     && "${UNSLOTH_STUDIO_HOME}/unsloth_studio/bin/python" -c "import sys, torch, studio; print('Studio venv Python', sys.version.split()[0], 'torch', torch.__version__); assert sys.version_info[:2] == (3, 12); assert torch.version.cuda == '11.8'; assert studio.__file__.startswith('${UNSLOTH_STUDIO_HOME}/src/')" \
-    && test -f "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/dist/index.html"
+    && test -f "${UNSLOTH_STUDIO_HOME}/src/studio/frontend/dist/index.html" \
+    && mkdir -p "${UNSLOTH_STUDIO_APP}" \
+    && find "${UNSLOTH_STUDIO_HOME}" -mindepth 1 -maxdepth 1 ! -name cache -exec mv -t "${UNSLOTH_STUDIO_APP}" {} + \
+    && /usr/local/bin/unsloth-studio-home
 
 # Install JupyterLab into the Studio venv so supervisord can find the `jupyter`
 # command (it is not installed by the Studio installer).
@@ -187,12 +196,12 @@ RUN printf '%s\n' \
     && printf '%s\n' \
     '#!/usr/bin/env bash' \
     'set -euo pipefail' \
+    'if [[ -x /usr/local/bin/unsloth-studio-home ]]; then /usr/local/bin/unsloth-studio-home || exit 1; fi' \
     'export JUPYTER_PORT="${JUPYTER_PORT:-8888}"' \
     'export UNSLOTH_STUDIO_PORT="${UNSLOTH_STUDIO_PORT:-8000}"' \
     'export PATH="/opt/unsloth-studio/unsloth_studio/bin:${PATH}"' \
     'export UNSLOTH_STUDIO_HOME="${UNSLOTH_STUDIO_HOME:-/opt/unsloth-studio}"' \
     'mkdir -p "$UNSLOTH_STUDIO_HOME"' \
-    'if [[ ! -e "$UNSLOTH_STUDIO_HOME/llama.cpp" ]]; then ln -s /opt/unsloth-studio/llama.cpp "$UNSLOTH_STUDIO_HOME/llama.cpp"; fi' \
     'export UNSLOTH_JUPYTER_NOTE="no password (token disabled)"' \
     'INITIAL_FILE="${UNSLOTH_STUDIO_INITIAL_PASSWORD_FILE:-/run/unsloth/studio-initial-password}"' \
     'rm -f "$INITIAL_FILE"' \

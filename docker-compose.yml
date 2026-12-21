@@ -29,8 +29,10 @@ services:
       - ./data:/data
       # Also under /workspace so Studio's file browser (rooted at /workspace) sees it.
       - ./data:/workspace/data
-      # Studio state (auth.db etc.) persists across container recreation.
-      - unsloth-instance:/opt/unsloth-studio/auth
+      # Studio's data-only home (studio.db, auth, chats, uploads, caches) persists across
+      # container recreation. The code lives in /opt/unsloth-studio-app and is relinked
+      # into this volume at every start, so rebuilds still update Studio.
+      - unsloth-instance:/opt/unsloth-studio
     stdin_open: true
     tty: true
     command: /usr/local/bin/unsloth-studio-launch
